@@ -5,10 +5,12 @@
 
 const vscode = require("vscode");
 const cp = require("child_process");
+const crypto = require("crypto");
 const fs = require("fs");
 const https = require("https");
 const os = require("os");
 const path = require("path");
+const { configurationDocument, firstPath, moduleLines } = require("./configuration");
 
 const EXTENSION_VERSION = require("./package.json").version;
 const KEYWORD_MANUAL_FILE = "en/21_keywords.md";
@@ -23,10 +25,6 @@ function shellQuote(value) {
   return process.platform === "win32"
     ? `"${String(value).replace(/"/g, '""')}"`
     : `'${String(value).replace(/'/g, "'\\''")}'`;
-}
-
-function shellQuoteArgs(args) {
-  return (Array.isArray(args) ? args : []).map(shellQuote).join(" ");
 }
 
 function cfg() {
@@ -66,7 +64,7 @@ function parseKeywordManual(markdown) {
 }
 
 function wordAt(text, offset) {
-  const isWord = (character) => /[A-Za-z0-9]/.test(character);
+  const isWord = (character) => /[A-Za-z0-9_]/.test(character);
   let index = offset;
   if (index > 0 && index <= text.length && !isWord(text[index] || "") && isWord(text[index - 1])) index -= 1;
   if (index < 0 || index >= text.length || !isWord(text[index])) return null;
@@ -94,11 +92,11 @@ function keywordPhraseAt(text, offset, entries) {
   if (!word || !entries || entries.size === 0) return null;
   const next = wordFrom(text, word.end);
   const previous = wordBefore(text, word.start);
-  const ahead = next ? entries.get(`${word.text} ${next.text}`.toUpperCase()) : null;
+  const ahead = next ? entries.get(`${word.text} ${next.text}`) : null;
   if (ahead) return ahead;
-  const behind = previous ? entries.get(`${previous.text} ${word.text}`.toUpperCase()) : null;
+  const behind = previous ? entries.get(`${previous.text} ${word.text}`) : null;
   if (behind) return behind;
-  return entries.get(word.text.toUpperCase()) || null;
+  return entries.get(word.text) || null;
 }
 
 let keywordEntries = new Map();
@@ -121,16 +119,27 @@ function downloadKeywordManual(url, destination, get, redirectsLeft) {
       settled = true;
       resolve(value);
     };
+    let target;
+    try {
+      target = url instanceof URL ? url : new URL(url);
+    } catch (_) {
+      finish(null);
+      return;
+    }
+    if (target.protocol !== "https:") {
+      finish(null);
+      return;
+    }
     let request;
     try {
-      request = get(url, { timeout: KEYWORD_MANUAL_TIMEOUT_MS }, (response) => {
+      request = get(target, { timeout: KEYWORD_MANUAL_TIMEOUT_MS }, (response) => {
         const status = response.statusCode || 0;
         const location = response.headers && response.headers.location;
         if (status >= 300 && status < 400 && location && remaining > 0) {
           if (typeof response.resume === "function") response.resume();
           let next;
           try {
-            next = new URL(location, url);
+            next = new URL(location, target);
           } catch (_) {
             finish(null);
             return;
@@ -139,7 +148,7 @@ function downloadKeywordManual(url, destination, get, redirectsLeft) {
             finish(null);
             return;
           }
-          downloadKeywordManual(next.toString(), destination, get, remaining - 1).then(finish);
+          downloadKeywordManual(next, destination, get, remaining - 1).then(finish);
           return;
         }
         if (status !== 200) {
@@ -231,7 +240,7 @@ function keywordHover(document, position) {
   return new vscode.Hover(new vscode.MarkdownString(entry));
 }
 
-// Basic Next 0.6 ships two executables: `bni` (interpreter, check, lsp, dap)
+// Basic Next ships two executables: `bni` (interpreter, check, lsp, dap)
 // and `bnc` (native compiler). The combined `bn` executable is gone.
 // An explicit `basicnext.executable` wins; otherwise resolve `bni` on PATH.
 let resolvedExecutable = null;
@@ -243,22 +252,34 @@ function defaultExecutable() {
   } catch (_) { /* bni is still the command the terminal will run */ }
   return (resolvedExecutable = "bni");
 }
+function configuredText(key) {
+  const value = cfg().get(key, "");
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function stringList(key) {
+  const value = cfg().get(key, []);
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => typeof item === "string" && item.trim() !== "");
+}
+
+function modulePathArgs() {
+  const args = [];
+  for (const directory of stringList("modulePath")) args.push("--module-path", directory);
+  return args;
+}
+
 function executablePath() {
-  const configured = cfg().get("executable", "");
-  return configured ? configured : defaultExecutable();
+  return configuredText("executable") || defaultExecutable();
 }
 
 let resolvedCompiler = null;
 function defaultCompilerExecutable() {
   if (resolvedCompiler) return resolvedCompiler;
+  // A bare command name has no folder: only a configured path has a bnc beside it.
   const interp = executablePath();
-  if (interp && path.basename(interp) !== "bni" && path.basename(interp) !== "bni.exe") {
-    const candidate = path.join(path.dirname(interp), process.platform === "win32" ? "bnc.exe" : "bnc");
-    try {
-      const probe = cp.spawnSync(candidate, ["--version"], { timeout: 4000 });
-      if (probe.status === 0) return (resolvedCompiler = candidate);
-    } catch (_) { /* fall through to PATH */ }
-  }
+  const beside = path.dirname(interp) === "." ? "" : compilerBeside(interp);
+  if (beside) return (resolvedCompiler = beside);
   try {
     const probe = cp.spawnSync("bnc", ["--version"], { timeout: 4000 });
     if (probe.status === 0) return (resolvedCompiler = "bnc");
@@ -266,13 +287,170 @@ function defaultCompilerExecutable() {
   return (resolvedCompiler = "bnc");
 }
 function compilerExecutablePath() {
-  const configured = cfg().get("compilerExecutable", "");
-  return configured ? configured : defaultCompilerExecutable();
+  return configuredText("compilerExecutable") || defaultCompilerExecutable();
 }
 
-function activeDocument() {
-  const document = vscode.window.activeTextEditor?.document;
+function basicNextFile(document) {
   return document?.languageId === "basicnext" && !document.isUntitled ? document : undefined;
+}
+
+function activeDocument(resource) {
+  const fsPath = resource && (resource.fsPath || (typeof resource === "string" ? resource : undefined));
+  if (fsPath) {
+    const editors = [
+      vscode.window.activeTextEditor,
+      ...(Array.isArray(vscode.window.visibleTextEditors) ? vscode.window.visibleTextEditors : []),
+    ];
+    for (const editor of editors) {
+      const document = editor?.document;
+      if (document && (document.fileName === fsPath || document.uri?.fsPath === fsPath)) {
+        const file = basicNextFile(document);
+        if (file) return file;
+      }
+    }
+  }
+  return basicNextFile(vscode.window.activeTextEditor?.document);
+}
+
+function settingsTargetForModules() {
+  return vscode.workspace.workspaceFolders?.length
+    ? vscode.ConfigurationTarget.Workspace
+    : vscode.ConfigurationTarget.Global;
+}
+
+function searchPath(name) {
+  if (typeof cp.spawnSync !== "function" || !name) return "";
+  const locator = process.platform === "win32" ? "where" : "which";
+  let probe;
+  try {
+    probe = cp.spawnSync(locator, [name], { encoding: "utf8", timeout: 4000, windowsHide: true });
+  } catch (_) {
+    return "";
+  }
+  if (!probe || probe.status !== 0) return "";
+  const candidate = firstPath(probe.stdout);
+  if (!candidate || !fs.existsSync(candidate)) return "";
+  try {
+    const version = cp.spawnSync(candidate, ["--version"], { encoding: "utf8", timeout: 4000, windowsHide: true });
+    if (!version || version.status !== 0) return "";
+  } catch (_) {
+    return "";
+  }
+  return candidate;
+}
+
+function compilerBeside(interpreter) {
+  if (!interpreter) return "";
+  const candidate = path.join(path.dirname(interpreter), process.platform === "win32" ? "bnc.exe" : "bnc");
+  return verifiedExecutable(candidate);
+}
+
+function verifiedExecutable(candidate) {
+  if (!candidate || !fs.existsSync(candidate) || typeof cp.spawnSync !== "function") return "";
+  try {
+    const version = cp.spawnSync(candidate, ["--version"], { encoding: "utf8", timeout: 4000, windowsHide: true });
+    return version && version.status === 0 ? candidate : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function programsFoundOnSystem() {
+  const interpreter = searchPath(process.platform === "win32" ? "bni.exe" : "bni") || searchPath("bni");
+  const compiler = compilerBeside(interpreter)
+    || searchPath(process.platform === "win32" ? "bnc.exe" : "bnc")
+    || searchPath("bnc");
+  return { bni: interpreter, bnc: compiler };
+}
+
+async function saveToolchain(values) {
+  const config = cfg();
+  if (typeof values.bni === "string") {
+    resolvedExecutable = null;
+    await config.update("executable", values.bni.trim(), vscode.ConfigurationTarget.Global);
+  }
+  if (typeof values.bnc === "string") {
+    resolvedCompiler = null;
+    await config.update("compilerExecutable", values.bnc.trim(), vscode.ConfigurationTarget.Global);
+  }
+  if (typeof values.modules === "string" || Array.isArray(values.modules)) {
+    const list = Array.isArray(values.modules) ? values.modules : moduleLines(values.modules);
+    await config.update("modulePath", list, settingsTargetForModules());
+  }
+}
+
+function detectedStatus(found) {
+  if (found.bni && found.bnc) return "Saved the programs found on this system.";
+  if (found.bni) return "Saved bni. bnc was not found on PATH.";
+  if (found.bnc) return "Saved bnc. bni was not found on PATH.";
+  return "bni and bnc were not found on PATH.";
+}
+
+function openConfiguration(context) {
+  if (!context || typeof vscode.window.createWebviewPanel !== "function") return;
+  const root = context.extensionUri
+    || (context.extensionPath && vscode.Uri.file(context.extensionPath));
+  if (!root || typeof vscode.Uri.joinPath !== "function") return;
+  const panel = vscode.window.createWebviewPanel(
+    "basicnext.configure",
+    "Basic Next",
+    vscode.ViewColumn ? vscode.ViewColumn.Active : 1,
+    {
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.joinPath(root, "images")],
+    },
+  );
+  const logo = panel.webview.asWebviewUri(vscode.Uri.joinPath(root, "images", "logo.png"));
+  panel.webview.html = configurationDocument({
+    logoUri: String(logo),
+    cspSource: panel.webview.cspSource,
+    nonce: crypto.randomBytes(16).toString("hex"),
+    bni: configuredText("executable"),
+    bnc: configuredText("compilerExecutable"),
+    modules: stringList("modulePath"),
+  });
+  context.subscriptions.push(panel);
+  context.subscriptions.push(panel.webview.onDidReceiveMessage(async (message) => {
+    if (!message) return;
+    if (message.command === "detect") {
+      const found = programsFoundOnSystem();
+      if (found.bni) await saveToolchain({ bni: found.bni });
+      if (found.bnc) await saveToolchain({ bnc: found.bnc });
+      panel.webview.postMessage({ bni: found.bni, bnc: found.bnc, status: detectedStatus(found) });
+      return;
+    }
+    if (message.command === "save") {
+      await saveToolchain({ bni: message.bni || "", bnc: message.bnc || "", modules: message.modules || "" });
+      panel.webview.postMessage({ status: "Saved." });
+    }
+  }));
+}
+
+async function chooseFileSetting(key, title) {
+  if (typeof vscode.window.showOpenDialog !== "function") return;
+  const picked = await vscode.window.showOpenDialog({
+    canSelectFiles: true,
+    canSelectFolders: false,
+    canSelectMany: false,
+    title,
+  });
+  if (!picked || picked.length === 0) return;
+  await cfg().update(key, picked[0].fsPath, vscode.ConfigurationTarget.Global);
+}
+
+async function addModulePath() {
+  if (typeof vscode.window.showOpenDialog !== "function") return;
+  const picked = await vscode.window.showOpenDialog({
+    canSelectFiles: false,
+    canSelectFolders: true,
+    canSelectMany: false,
+    title: "Basic Next module directory",
+  });
+  if (!picked || picked.length === 0) return;
+  const directory = picked[0].fsPath;
+  const current = stringList("modulePath");
+  if (current.includes(directory)) return;
+  await cfg().update("modulePath", current.concat(directory), settingsTargetForModules());
 }
 
 function terminal() {
@@ -331,11 +509,11 @@ function lspCompletionItems(result) {
   });
 }
 
-/** Reserved words from Basic Next 0.6 EBNF (uppercase spellings). */
+/** Reserved words of Basic Next 0.7 (language/0.7/keywords.md). */
 const RESERVED_WORDS = new Set([
   "AND", "AS", "ASYNC", "AWAIT", "BOOLEAN", "BYTE", "CLASS", "CONST",
   "CONSTRUCTOR", "CONTINUE", "DATE", "DESTRUCTOR", "DIV", "EACH", "ELSE",
-  "END", "EOF", "EXIT", "EXPORT", "EXTENDS", "FALSE", "FLOAT", "FLOAT32",
+  "END", "EOF", "EPRINT", "EXIT", "EXPORT", "EXTENDS", "FALSE", "FLOAT", "FLOAT32",
   "FLOAT64", "FOR", "FUNCTION", "HOST", "IF", "IMPLEMENTS", "IMPORT", "IN",
   "INPUT", "INT8", "INT16", "INT32", "INT64", "INTEGER", "INTERFACE", "IS",
   "LEN", "LET", "NA", "NEW", "NOT", "NULL", "OR", "OVERRIDE", "PARALLEL", "POINTER",
@@ -537,7 +715,7 @@ function formatBasicNextSource(text) {
     }
 
     // Normalize END   KEYWORD
-    if ((i === 0 || !WORD_CHAR.test(text[i - 1])) && /^END\b/i.test(text.slice(i, i + 3))) {
+    if ((i === 0 || !WORD_CHAR.test(text[i - 1])) && /^END\b/i.test(text.slice(i, i + 4))) {
       const endTok = text.slice(i, i + 3);
       let j = i + 3;
       let spaces = "";
@@ -675,8 +853,12 @@ async function applyBlockColorCustomizations() {
 }
 
 let languageServerActive = false;
+let languageServerStop = () => {};
 
 function startLanguageServer(context, collection) {
+  languageServerStop();
+  languageServerStop = () => {};
+  languageServerActive = false;
   if (
     typeof cp.spawn !== "function" ||
     !vscode.languages.registerDefinitionProvider ||
@@ -688,6 +870,7 @@ function startLanguageServer(context, collection) {
   const lspArgs = cfg().get("lspArgs", []) || [];
   const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const child = cp.spawn(executable, ["lsp", ...lspArgs], { cwd, stdio: ["pipe", "pipe", "pipe"] });
+  const owned = [];
   let buffer = Buffer.alloc(0);
   let nextId = 1;
   const pending = new Map();
@@ -736,7 +919,7 @@ function startLanguageServer(context, collection) {
     const textDocument = { uri: document.uri.toString(), languageId: "basicnext", version: document.version, text: document.getText() };
     notify(method, method === "textDocument/didChange" ? { textDocument: { uri: textDocument.uri, version: textDocument.version }, contentChanges: [{ text: textDocument.text }] } : { textDocument });
   };
-  context.subscriptions.push(
+  owned.push(
     vscode.workspace.onDidOpenTextDocument(sync),
     vscode.workspace.onDidChangeTextDocument((event) => sync(event.document, "textDocument/didChange")),
     vscode.workspace.onDidCloseTextDocument((document) => notify("textDocument/didClose", { textDocument: { uri: document.uri.toString() } })),
@@ -769,6 +952,12 @@ function startLanguageServer(context, collection) {
     }),
     { dispose: () => { notify("shutdown", null); notify("exit", null); child.kill(); } },
   );
+  languageServerStop = () => {
+    languageServerActive = false;
+    for (const item of owned.splice(0)) {
+      try { item.dispose(); } catch (_) { /* provider already disposed */ }
+    }
+  };
   for (const document of vscode.workspace.textDocuments || []) sync(document);
   languageServerActive = true;
   return child;
@@ -783,7 +972,7 @@ function runBnCheck(document, collection) {
   const cwd = vscode.workspace.getWorkspaceFolder?.(document.uri)?.uri.fsPath
     || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
     || path.dirname(document.fileName);
-  const args = ["check", ...checkArgs, document.fileName];
+  const args = ["check", ...modulePathArgs(), ...checkArgs, document.fileName];
   cp.execFile(executable, args, { cwd, timeout: 30000, maxBuffer: 2 * 1024 * 1024 }, (error, stdout, stderr) => {
     const output = `${stdout || ""}${stderr || ""}`;
     const parsed = parseDiagnostics(output);
@@ -879,17 +1068,25 @@ function registerStatusBar(context) {
     vscode.commands.registerCommand("basicnext.statusBarAction", async () => {
       const pick = await vscode.window.showQuickPick(
         [
+          { label: "Configure…", action: "configure" },
           { label: "Check current file", action: "check" },
           { label: "Run", action: "run" },
           { label: "Build and Run", action: "build" },
+          { label: "Select bni…", action: "bni" },
+          { label: "Select bnc…", action: "bnc" },
+          { label: "Add module path…", action: "modules" },
           { label: "Refresh toolchain version", action: "refresh" },
         ],
         { title: "Basic Next" },
       );
       if (!pick) return;
-      if (pick.action === "check") await vscode.commands.executeCommand("basicnext.check");
+      if (pick.action === "configure") await vscode.commands.executeCommand("basicnext.configure");
+      else if (pick.action === "check") await vscode.commands.executeCommand("basicnext.check");
       else if (pick.action === "run") await vscode.commands.executeCommand("basicnext.run");
       else if (pick.action === "build") await vscode.commands.executeCommand("basicnext.buildAndRun");
+      else if (pick.action === "bni") await vscode.commands.executeCommand("basicnext.selectExecutable");
+      else if (pick.action === "bnc") await vscode.commands.executeCommand("basicnext.selectCompiler");
+      else if (pick.action === "modules") await vscode.commands.executeCommand("basicnext.addModulePath");
       else if (pick.action === "refresh") await refresh();
     }),
   );
@@ -897,7 +1094,10 @@ function registerStatusBar(context) {
   refresh();
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("basicnext.executable") || e.affectsConfiguration("basicnext.compilerExecutable")) refresh();
+      if (
+        e.affectsConfiguration("basicnext.executable")
+        || e.affectsConfiguration("basicnext.compilerExecutable")
+      ) refresh();
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => refresh()),
   );
@@ -910,34 +1110,24 @@ function activate(context) {
     return saved;
   }).catch(() => null);
   const collection = vscode.languages.createDiagnosticCollection("basicnext");
-  const run = async () => {
-    const document = activeDocument();
+  const run = async (resource) => {
+    const document = activeDocument(resource);
     if (!document) return;
     if (document.isDirty && !await document.save()) return;
-    const executable = executablePath();
-    const runArgs = cfg().get("runArgs", []) || [];
-    const extra = shellQuoteArgs(runArgs);
-    const cmd = extra
-      ? `${shellQuote(executable)} run ${extra} ${shellQuote(document.fileName)}`
-      : `${shellQuote(executable)} run ${shellQuote(document.fileName)}`;
-    terminal().sendText(cmd);
+    const parts = [executablePath(), "run", ...modulePathArgs(), ...stringList("runArgs"), document.fileName];
+    terminal().sendText(parts.map(shellQuote).join(" "));
   };
-  const buildAndRun = async () => {
-    const document = activeDocument();
+  const buildAndRun = async (resource) => {
+    const document = activeDocument(resource);
     if (!document) return;
     if (document.isDirty && !await document.save()) return;
-    const compiler = compilerExecutablePath();
-    const buildArgs = cfg().get("buildArgs", []) || [];
     const extension = process.platform === "win32" ? ".exe" : "";
     const artifact = path.join(os.tmpdir(), `basicnext-${path.basename(document.fileName, ".bn")}${extension}`);
-    const extra = shellQuoteArgs(buildArgs);
-    const buildCmd = extra
-      ? `${shellQuote(compiler)} ${extra} ${shellQuote(document.fileName)} -o ${shellQuote(artifact)}`
-      : `${shellQuote(compiler)} ${shellQuote(document.fileName)} -o ${shellQuote(artifact)}`;
-    terminal().sendText(`${buildCmd} && ${shellQuote(artifact)}`);
+    const parts = [compilerExecutablePath(), ...modulePathArgs(), ...stringList("buildArgs"), document.fileName, "-o", artifact];
+    terminal().sendText(`${parts.map(shellQuote).join(" ")} && ${shellQuote(artifact)}`);
   };
-  const check = async () => {
-    const document = activeDocument();
+  const check = async (resource) => {
+    const document = activeDocument(resource);
     if (!document) return;
     if (document.isDirty && !await document.save()) return;
     runBnCheck(document, collection);
@@ -945,10 +1135,32 @@ function activate(context) {
 
   context.subscriptions.push(
     collection,
+    { dispose() { languageServerStop(); } },
     vscode.commands.registerCommand("basicnext.run", run),
     vscode.commands.registerCommand("basicnext.buildAndRun", buildAndRun),
     vscode.commands.registerCommand("basicnext.check", check),
+    vscode.commands.registerCommand("basicnext.configure", () => openConfiguration(context)),
+    vscode.commands.registerCommand("basicnext.selectExecutable", () => chooseFileSetting("executable", "Basic Next interpreter (bni)")),
+    vscode.commands.registerCommand("basicnext.selectCompiler", () => chooseFileSetting("compilerExecutable", "Basic Next compiler (bnc)")),
+    vscode.commands.registerCommand("basicnext.addModulePath", addModulePath),
   );
+  if (vscode.debug && typeof vscode.debug.registerDebugConfigurationProvider === "function") {
+    context.subscriptions.push(vscode.debug.registerDebugConfigurationProvider("basicnext", {
+      resolveDebugConfiguration(_folder, config) {
+        const launch = config || {};
+        if (!launch.type && !launch.request && !launch.name) {
+          const document = basicNextFile(vscode.window.activeTextEditor?.document);
+          if (!document) return undefined;
+          launch.type = "basicnext";
+          launch.name = "Run Basic Next";
+          launch.request = "launch";
+          launch.program = document.fileName;
+        }
+        if (!launch.runtimeExecutable) launch.runtimeExecutable = executablePath();
+        return launch;
+      },
+    }));
+  }
 
   registerAutoUppercaseKeywords(context);
   registerFormatter(context);
@@ -961,6 +1173,15 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("basicnext.blockColors")) {
         applyBlockColorCustomizations().catch(() => {});
+      }
+      if (e.affectsConfiguration("basicnext.compilerExecutable")) resolvedCompiler = null;
+      if (
+        e.affectsConfiguration("basicnext.executable")
+        || e.affectsConfiguration("basicnext.lspArgs")
+      ) {
+        resolvedExecutable = null;
+        resolvedCompiler = null;
+        startLanguageServer(context, collection);
       }
     }),
   );

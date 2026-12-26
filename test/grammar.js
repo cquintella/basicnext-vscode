@@ -59,11 +59,11 @@ function matchNamed(grammar, name) {
 }
 
 const words = wordTerminals(library);
-for (const required of ["PARALLEL", "SYSTEM", "NAN", "INF", "IF", "PROTECTED", "OVERRIDE", "RELEASE"]) {
+for (const required of ["PARALLEL", "SYSTEM", "NAN", "INF", "IF", "PROTECTED", "OVERRIDE", "RELEASE", "EPRINT"]) {
   assert.ok(words.has(required), `${required} must be a TextMate word terminal`);
 }
 const modules = matchNamed(library, "support.class.bn");
-for (const name of ["BNCrypto", "BNData", "BNDispatch", "BNJson", "BNLog", "BNMath", "BNPallet", "BNSqlite", "BNString", "BNWeb"]) {
+for (const name of ["BNCompress", "BNCrypto", "BNData", "BNDispatch", "BNFfi", "BNGraphics", "BNJson", "BNLog", "BNMath", "BNPallet", "BNSqlite", "BNString", "BNWeb"]) {
   assert.ok(modules.test(name), `${name} must highlight as a standard module`);
 }
 assert.ok(!words.has("-INF"));
@@ -99,6 +99,23 @@ assert.ok(wh.test("WHILE"));
 assert.ok(!wh.test("FUNCTION"));
 const endkw = matchNamed(library, "keyword.control.end.bn");
 assert.ok(endkw.test("END"));
+
+for (const block of ["FUNCTION", "WHILE", "IF", "FOR", "CLASS", "STRUCT", "INTERFACE", "CONSTRUCTOR", "DESTRUCTOR"]) {
+  const closer = matchNamed(library, `meta.block.end.${block.toLowerCase()}.bn`);
+  assert.ok(closer.test(`END ${block}`), `END ${block} must match its closer`);
+  assert.ok(closer.test(`END   ${block}`));
+}
+const { RESERVED_WORDS } = (() => {
+  const Module = require("module");
+  const load = Module._load;
+  Module._load = (request, ...rest) => (request === "vscode" ? {} : load(request, ...rest));
+  try {
+    return require(path.join(extension, "extension.js"));
+  } finally {
+    Module._load = load;
+  }
+})();
+for (const word of RESERVED_WORDS) assert.ok(words.has(word), `${word} must be highlighted`);
 
 const lineComment = matchNamed(library, "comment.line.double-slash.bn");
 assert.ok(lineComment.test("// comment"));

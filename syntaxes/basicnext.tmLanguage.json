@@ -60,7 +60,7 @@
             "patterns": [
                 {
                     "name": "meta.block.end.function.bn",
-                    "match": "\\\\b(END)\\\\s+(FUNCTION)\\\\b",
+                    "match": "\\b(END)\\s+(FUNCTION)\\b",
                     "captures": {
                         "1": {
                             "name": "storage.type.function.bn"
@@ -72,7 +72,7 @@
                 },
                 {
                     "name": "meta.block.end.while.bn",
-                    "match": "\\\\b(END)\\\\s+(WHILE)\\\\b",
+                    "match": "\\b(END)\\s+(WHILE)\\b",
                     "captures": {
                         "1": {
                             "name": "keyword.control.loop.while.bn"
@@ -84,7 +84,7 @@
                 },
                 {
                     "name": "meta.block.end.if.bn",
-                    "match": "\\\\b(END)\\\\s+(IF)\\\\b",
+                    "match": "\\b(END)\\s+(IF)\\b",
                     "captures": {
                         "1": {
                             "name": "keyword.control.conditional.bn"
@@ -96,7 +96,7 @@
                 },
                 {
                     "name": "meta.block.end.for.bn",
-                    "match": "\\\\b(END)\\\\s+(FOR)\\\\b",
+                    "match": "\\b(END)\\s+(FOR)\\b",
                     "captures": {
                         "1": {
                             "name": "keyword.control.loop.for.bn"
@@ -108,7 +108,7 @@
                 },
                 {
                     "name": "meta.block.end.class.bn",
-                    "match": "\\\\b(END)\\\\s+(CLASS)\\\\b",
+                    "match": "\\b(END)\\s+(CLASS)\\b",
                     "captures": {
                         "1": {
                             "name": "storage.type.class.bn"
@@ -120,7 +120,7 @@
                 },
                 {
                     "name": "meta.block.end.struct.bn",
-                    "match": "\\\\b(END)\\\\s+(STRUCT)\\\\b",
+                    "match": "\\b(END)\\s+(STRUCT)\\b",
                     "captures": {
                         "1": {
                             "name": "storage.type.struct.bn"
@@ -132,7 +132,7 @@
                 },
                 {
                     "name": "meta.block.end.interface.bn",
-                    "match": "\\\\b(END)\\\\s+(INTERFACE)\\\\b",
+                    "match": "\\b(END)\\s+(INTERFACE)\\b",
                     "captures": {
                         "1": {
                             "name": "storage.type.interface.bn"
@@ -144,7 +144,7 @@
                 },
                 {
                     "name": "meta.block.end.constructor.bn",
-                    "match": "\\\\b(END)\\\\s+(CONSTRUCTOR)\\\\b",
+                    "match": "\\b(END)\\s+(CONSTRUCTOR)\\b",
                     "captures": {
                         "1": {
                             "name": "storage.type.constructor.bn"
@@ -156,7 +156,7 @@
                 },
                 {
                     "name": "meta.block.end.destructor.bn",
-                    "match": "\\\\b(END)\\\\s+(DESTRUCTOR)\\\\b",
+                    "match": "\\b(END)\\s+(DESTRUCTOR)\\b",
                     "captures": {
                         "1": {
                             "name": "storage.type.destructor.bn"
@@ -274,11 +274,11 @@
         },
         "builtins": {
             "name": "support.function.bn",
-            "match": "\\b(PRINT|INPUT|LEN|SIZEOF|HOST)\\b"
+            "match": "\\b(PRINT|EPRINT|INPUT|LEN|SIZEOF|HOST)\\b"
         },
         "modules": {
             "name": "support.class.bn",
-            "match": "\\b(BNCrypto|BNData|BNDispatch|BNJson|BNLog|BNMath|BNPallet|BNSqlite|BNString|BNWeb)\\b"
+            "match": "\\b(BNCompress|BNCrypto|BNData|BNDispatch|BNFfi|BNGraphics|BNJson|BNLog|BNMath|BNPallet|BNSqlite|BNString|BNWeb)\\b"
         }
     }
 }

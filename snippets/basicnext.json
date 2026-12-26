@@ -102,12 +102,47 @@
     ],
     "description": "IMPORT HOST.Random AS …"
   },
+  "Import Host Keyboard": {
+    "prefix": "IMPORT HOST.Keyboard",
+    "body": [
+      "IMPORT HOST.Keyboard AS ${1:KEYS}"
+    ],
+    "description": "IMPORT HOST.Keyboard AS …"
+  },
+  "Import Host Config": {
+    "prefix": "IMPORT HOST.Config",
+    "body": [
+      "IMPORT HOST.Config AS ${1:CFG}"
+    ],
+    "description": "IMPORT HOST.Config AS …"
+  },
+  "Import BNCompress": {
+    "prefix": "IMPORT BNCompress",
+    "body": [
+      "IMPORT BNCompress AS ${1:Compress}"
+    ],
+    "description": "IMPORT BNCompress AS …"
+  },
   "Import BNSqlite": {
     "prefix": "IMPORT BNSqlite",
     "body": [
       "IMPORT BNSqlite AS ${1:Sqlite}"
     ],
     "description": "IMPORT BNSqlite AS …"
+  },
+  "Import BNFfi": {
+    "prefix": "IMPORT BNFfi",
+    "body": [
+      "IMPORT BNFfi AS ${1:C}"
+    ],
+    "description": "IMPORT BNFfi AS …"
+  },
+  "Import BNGraphics": {
+    "prefix": "IMPORT BNGraphics",
+    "body": [
+      "IMPORT BNGraphics AS ${1:Graphics}"
+    ],
+    "description": "IMPORT BNGraphics AS …"
   },
   "Import BNData": {
     "prefix": "IMPORT BNData",

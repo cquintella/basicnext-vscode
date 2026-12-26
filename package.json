@@ -1,10 +1,14 @@
 {
   "name": "basicnext",
   "displayName": "Basic Next",
-  "description": "Language support for Basic Next 0.6.5 (extension 0.6.6; bni/bnc toolchain, ARC, typed BN IR, BN* modules, HOST providers). This extension release does not change the language.",
-  "version": "0.6.6",
+  "description": "Language support for Basic Next 0.7.6: bni/bnc toolchain, language server, BN* modules and HOST providers.",
+  "version": "0.7.6",
   "publisher": "basicnext",
   "license": "MPL-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cquintella/basicnext-vscode.git"
+  },
   "author": "Carlos Quintella",
   "contributors": [
     "Grok"
@@ -20,6 +24,7 @@
   "activationEvents": [
     "onLanguage:basicnext"
   ],
+  "icon": "images/icon.png",
   "main": "./extension.js",
   "scripts": {
     "test": "node test/test.js && node test/grammar.js && node test/auto-uppercase.js && node test/debug-adapter.js"
@@ -41,6 +46,22 @@
       {
         "command": "basicnext.statusBarAction",
         "title": "Basic Next: Status Bar"
+      },
+      {
+        "command": "basicnext.configure",
+        "title": "Basic Next: Configure"
+      },
+      {
+        "command": "basicnext.selectExecutable",
+        "title": "Basic Next: Select bni"
+      },
+      {
+        "command": "basicnext.selectCompiler",
+        "title": "Basic Next: Select bnc"
+      },
+      {
+        "command": "basicnext.addModulePath",
+        "title": "Basic Next: Add Module Path"
       }
     ],
     "debuggers": [
@@ -74,7 +95,7 @@
               },
               "runtimeExecutable": {
                 "type": "string",
-                "description": "Path to `bni`. Empty: the `bni` on PATH."
+                "description": "Path to `bni`. Empty: basicnext.executable, or `bni` on PATH."
               },
               "stopOnEntry": {
                 "type": "boolean",
@@ -104,13 +125,13 @@
       "editor/title/run": [
         {
           "command": "basicnext.run",
-          "when": "editorLangId == basicnext",
-          "group": "navigation"
+          "when": "editorLangId == basicnext || resourceLangId == basicnext",
+          "group": "navigation@1"
         },
         {
           "command": "basicnext.buildAndRun",
-          "when": "editorLangId == basicnext",
-          "group": "navigation"
+          "when": "editorLangId == basicnext || resourceLangId == basicnext",
+          "group": "navigation@2"
         }
       ]
     },
@@ -152,13 +173,27 @@
       "properties": {
         "basicnext.executable": {
           "type": "string",
+          "scope": "machine-overridable",
+          "order": 1,
           "default": "",
-          "description": "Path to the Basic Next interpreter executable (`bni`). Empty: resolve `bni` on PATH."
+          "markdownDescription": "Path to the interpreter (`bni` or `bni.exe`). Run, Check, the language server, and the debugger use this value. Empty: `bni` on `PATH`. Use **Basic Next: Select bni** to fill it; the path is stored in user settings."
         },
         "basicnext.compilerExecutable": {
           "type": "string",
+          "scope": "machine-overridable",
+          "order": 2,
           "default": "",
-          "description": "Path to the Basic Next compiler executable (`bnc`). Empty: resolve `bnc` on PATH or adjacent to `bni`."
+          "markdownDescription": "Path to the compiler (`bnc` or `bnc.exe`). Build and Run uses this value. Empty: `bnc` on `PATH`, or `bnc` beside the configured `bni`. Use **Basic Next: Select bnc** to fill it; the path is stored in user settings."
+        },
+        "basicnext.modulePath": {
+          "type": "array",
+          "scope": "window",
+          "order": 3,
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Ordered directories passed as `--module-path` to `bni run`, `bni check`, and `bnc`. Earlier directories win. Use **Basic Next: Add Module Path** to append one. With a folder open, the list is stored in workspace settings."
         },
         "basicnext.autoUppercaseKeywords": {
           "type": "boolean",

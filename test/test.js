@@ -10,13 +10,42 @@ const path = require("path");
 
 const extension = path.resolve(__dirname, "..");
 const packageJson = JSON.parse(fs.readFileSync(path.join(extension, "package.json"), "utf8"));
-assert.strictEqual(packageJson.version, "0.6.6");
+assert.strictEqual(packageJson.version, "0.7.6");
 assert.strictEqual(packageJson.contributes.grammars[0].path, "./syntaxes/basicnext.tmLanguage.json");
 assert.strictEqual(packageJson.contributes.debuggers[0].type, "basicnext");
 assert.deepStrictEqual(packageJson.contributes.debuggers[0].languages, ["basicnext"]);
 assert.ok(packageJson.contributes.snippets);
 assert.ok(packageJson.contributes.themes);
 assert.ok(packageJson.contributes.configuration.properties["basicnext.blockColors.function"]);
+assert.strictEqual(packageJson.contributes.configuration.properties["basicnext.executable"].default, "");
+assert.strictEqual(packageJson.contributes.configuration.properties["basicnext.compilerExecutable"].default, "");
+assert.deepStrictEqual(packageJson.contributes.configuration.properties["basicnext.modulePath"].default, []);
+assert.ok(packageJson.contributes.commands.some((command) => command.command === "basicnext.selectExecutable"));
+assert.ok(packageJson.contributes.commands.some((command) => command.command === "basicnext.configure"));
+assert.strictEqual(packageJson.icon, "images/icon.png");
+assert.ok(fs.existsSync(path.join(extension, "images", "icon.png")));
+assert.ok(fs.existsSync(path.join(extension, "images", "logo.png")));
+const configuration = require(path.join(extension, "configuration.js"));
+assert.strictEqual(configuration.firstPath("\n/usr/local/bin/bni\n/other\n"), "/usr/local/bin/bni");
+assert.deepStrictEqual(configuration.moduleLines(" /mods \n\n/other \r\n"), ["/mods", "/other"]);
+const page = configuration.configurationDocument({
+  logoUri: "vscode-webview://logo",
+  cspSource: "vscode-webview:",
+  nonce: "nonce",
+  bni: 'C:\\bni"x',
+  bnc: "",
+  modules: ["/modules"],
+});
+assert.ok(page.includes("Use programs found on this system"));
+assert.ok(page.includes(">Save<"));
+assert.ok(page.includes("vscode-webview://logo"));
+assert.ok(page.includes("C:\\\\bni&quot;x") || page.includes("C:\\bni&quot;x"));
+assert.ok(packageJson.contributes.commands.some((command) => command.command === "basicnext.selectCompiler"));
+assert.ok(packageJson.contributes.commands.some((command) => command.command === "basicnext.addModulePath"));
+assert.strictEqual(
+  packageJson.contributes.menus["editor/title/run"].find((item) => item.command === "basicnext.run").group,
+  "navigation@1",
+);
 assert.ok(packageJson.contributes.configuration.properties["basicnext.formatOnSave"]);
 assert.ok(packageJson.contributes.configuration.properties["basicnext.checkOnSave"]);
 assert.strictEqual(
@@ -24,11 +53,15 @@ assert.strictEqual(
   "https://raw.githubusercontent.com/cquintella/basicnext-book/main/en/21_keywords.md",
 );
 assert.ok(packageJson.contributes.configurationDefaults["[basicnext]"]);
+const toolFolder = fs.mkdtempSync(path.join(require("os").tmpdir(), "bn-toolchain-"));
+const compilerName = process.platform === "win32" ? "bnc.exe" : "bnc";
+fs.writeFileSync(path.join(toolFolder, compilerName), "");
 const originalLoad = Module._load;
 const calls = [];
 const childHandlers = {};
 let saved;
 let willSave;
+let configurationChanged;
 const commands = {};
 const terminalLines = [];
 let activeEditor;
@@ -99,7 +132,7 @@ Module._load = (request, parent, isMain) => {
         onDidCloseTextDocument: () => ({ dispose() {} }),
         onDidSaveTextDocument: (listener) => { saved = listener; return { dispose() {} }; },
         onWillSaveTextDocument: (listener) => { willSave = listener; return { dispose() {} }; },
-        onDidChangeConfiguration: () => ({ dispose() {} }),
+        onDidChangeConfiguration: (listener) => { configurationChanged = listener; return { dispose() {} }; },
         onDidChangeWorkspaceFolders: () => ({ dispose() {} }),
         textDocuments: [],
         workspaceFolders: [],
@@ -131,6 +164,7 @@ Module._load = (request, parent, isMain) => {
         on(event, listener) { childHandlers[event] = listener; },
         kill() {},
       }),
+      spawnSync: (file) => ({ status: file.startsWith(toolFolder) ? 0 : 1, stdout: "" }),
       execFile: (_file, _args, _opts, cb) => {
         if (typeof _opts === "function") cb = _opts;
         if (cb) setImmediate(() => cb(new Error("ENOENT"), "", ""));
@@ -139,7 +173,7 @@ Module._load = (request, parent, isMain) => {
   }
   return originalLoad(request, parent, isMain);
 };
-const { activate, parseDiagnostics, lspCompletionItems, formatBasicNextSource, diagnosticSeverityFromLsp, filterDiagnosticsBySeverity, parseKeywordManual, keywordPhraseAt, installKeywordManual, KEYWORD_MANUAL_FILE, KEYWORD_MANUAL_URL } = require(path.join(extension, "extension.js"));
+const { activate, parseDiagnostics, lspCompletionItems, formatBasicNextSource, diagnosticSeverityFromLsp, filterDiagnosticsBySeverity, parseKeywordManual, keywordPhraseAt, installKeywordManual, RESERVED_WORDS, KEYWORD_MANUAL_FILE, KEYWORD_MANUAL_URL } = require(path.join(extension, "extension.js"));
 assert.deepStrictEqual(
   lspCompletionItems([{ label: "PRINT", kind: 14, detail: "Basic Next keyword" }]).map((item) => item.label),
   ["PRINT"],
@@ -154,6 +188,16 @@ const diagnostics = parseDiagnostics("error[E100]: first\n --> sample.bn:2:5\ner
 assert.strictEqual(diagnostics.length, 2);
 assert.deepStrictEqual(diagnostics.map((diagnostic) => [diagnostic.message, diagnostic.range.values]), [["first", [1, 4, 1, 5]], ["second", [3, 0, 3, 1]]]);
 assert.strictEqual(formatBasicNextSource("end   if"), "END IF");
+assert.strictEqual(formatBasicNextSource("end"), "END");
+assert.strictEqual(formatBasicNextSource("LET endpoint AS INTEGER = end_1"), "LET endpoint AS INTEGER = end_1");
+assert.strictEqual(formatBasicNextSource("eprint 1"), "EPRINT 1");
+const registry = path.resolve(extension, "../basicnext/language/0.7/keywords.md");
+if (fs.existsSync(registry)) {
+  const words = /<!-- reserved-words:start -->\s*```text\n([\s\S]*?)```/.exec(fs.readFileSync(registry, "utf8"))[1].trim().split("\n");
+  assert.deepStrictEqual([...RESERVED_WORDS].sort(), words.sort());
+} else {
+  console.log("skipped: the keyword registry of the basicnext repository is not beside this one");
+}
 assert.strictEqual(diagnosticSeverityFromLsp(1), 0);
 assert.strictEqual(diagnosticSeverityFromLsp(2), 1);
 assert.strictEqual(diagnosticSeverityFromLsp(3), 2);
@@ -187,13 +231,35 @@ assert.strictEqual(typeof commands["basicnext.statusBarAction"], "function");
   await commands["basicnext.run"]();
   await commands["basicnext.buildAndRun"]();
   assert.strictEqual(saveCount, 2);
-  assert.match(terminalLines[0], /'bni' run '\/tmp\/example\.bn'/);
-  assert.match(terminalLines[1], /'bnc' '\/tmp\/example\.bn' -o .* && /);
+  assert.match(terminalLines[0], /'bni' 'run' '\/tmp\/example\.bn'/);
+  assert.match(terminalLines[1], /'bnc' '\/tmp\/example\.bn' '-o' .* && /);
 
   configValues.runArgs = ["--trace"];
   terminalLines.length = 0;
   await commands["basicnext.run"]();
-  assert.match(terminalLines[0], /'bni' run '--trace' '\/tmp\/example\.bn'/);
+  assert.match(terminalLines[0], /'bni' 'run' '--trace' '\/tmp\/example\.bn'/);
+
+  configValues.executable = path.join(toolFolder, "bni");
+  terminalLines.length = 0;
+  configurationChanged({ affectsConfiguration: (key) => key === "basicnext.executable" });
+  await commands["basicnext.buildAndRun"]();
+  assert.ok(terminalLines[0].includes(path.join(toolFolder, compilerName)), "bnc beside the configured bni");
+  fs.rmSync(toolFolder, { recursive: true, force: true });
+
+  configValues.executable = "/opt/bin/bni";
+  configValues.compilerExecutable = "/opt/bin/bnc";
+  configValues.modulePath = ["/opt/modules"];
+  configValues.runArgs = [];
+  configValues.buildArgs = ["--opt", "none"];
+  terminalLines.length = 0;
+  await commands["basicnext.run"]();
+  await commands["basicnext.buildAndRun"]();
+  assert.match(terminalLines[0], /'\/opt\/bin\/bni' 'run' '--module-path' '\/opt\/modules' '\/tmp\/example\.bn'/);
+  assert.match(terminalLines[1], /'\/opt\/bin\/bnc' '--module-path' '\/opt\/modules' '--opt' 'none' '\/tmp\/example\.bn' '-o' /);
+  configValues.executable = "";
+  configValues.compilerExecutable = "";
+  configValues.modulePath = [];
+  configValues.buildArgs = [];
 
   const savedDocument = activeEditor.document;
   await saved(savedDocument);
@@ -229,6 +295,12 @@ assert.strictEqual(typeof commands["basicnext.statusBarAction"], "function");
   assert.ok(keywordPhraseAt(source, 4, entries).includes("Closes a function."));
   assert.ok(keywordPhraseAt(source, source.indexOf("FUNCTION Start"), entries).includes("Declares a function."));
 
+  const names = parseKeywordManual("### END\n\nCloses.\n\n### STEP\n\nIncrement.\n");
+  assert.strictEqual(keywordPhraseAt("my_end END_x", 4, names), null);
+  assert.strictEqual(keywordPhraseAt("my_end END_x", 8, names), null);
+  assert.strictEqual(keywordPhraseAt("step", 1, names), null);
+  assert.ok(keywordPhraseAt("STEP", 1, names).includes("Increment."));
+
   const os = require("os");
   const { EventEmitter } = require("events");
   const storage = fs.mkdtempSync(path.join(os.tmpdir(), "bn-keyword-manual-"));
@@ -236,7 +308,9 @@ assert.strictEqual(typeof commands["basicnext.statusBarAction"], "function");
   let downloads = 0;
   const respond = (status, body) => (url, _options, callback) => {
     downloads += 1;
-    assert.strictEqual(url, KEYWORD_MANUAL_URL);
+    assert.ok(url instanceof URL);
+    assert.strictEqual(url.href, KEYWORD_MANUAL_URL);
+    assert.strictEqual(url.protocol, "https:");
     const response = new EventEmitter();
     response.statusCode = status;
     response.headers = {};
@@ -282,6 +356,15 @@ assert.strictEqual(typeof commands["basicnext.statusBarAction"], "function");
   });
   assert.strictEqual(missing, null);
   assert.ok(!fs.existsSync(path.join(rejected, KEYWORD_MANUAL_FILE)));
+  const insecure = await installKeywordManual({
+    globalStorageUri: { fsPath: fs.mkdtempSync(path.join(os.tmpdir(), "bn-keyword-manual-")) },
+    globalState: { get: () => undefined, update: async () => {} },
+  }, {
+    get: () => { throw new Error("non-https URL must not be requested"); },
+    url: "http://example.com/21_keywords.md",
+    version: "reject-http",
+  });
+  assert.strictEqual(insecure, null);
   fs.rmSync(storage, { recursive: true, force: true });
   fs.rmSync(rejected, { recursive: true, force: true });
 
