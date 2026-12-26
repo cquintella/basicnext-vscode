@@ -22,7 +22,8 @@
     "Snippets"
   ],
   "activationEvents": [
-    "onLanguage:basicnext"
+    "onLanguage:basicnext",
+    "onDebugResolve:basicnext"
   ],
   "icon": "images/icon.png",
   "main": "./extension.js",
@@ -71,8 +72,6 @@
         "languages": [
           "basicnext"
         ],
-        "runtime": "node",
-        "program": "./debugAdapter.js",
         "initialConfigurations": [
           {
             "type": "basicnext",
