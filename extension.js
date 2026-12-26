@@ -1104,6 +1104,37 @@ function registerStatusBar(context) {
   return { refresh, item };
 }
 
+function registerDebugger(context) {
+  if (vscode.debug && typeof vscode.debug.registerDebugConfigurationProvider === "function") {
+    context.subscriptions.push(vscode.debug.registerDebugConfigurationProvider("basicnext", {
+      resolveDebugConfiguration(_folder, config) {
+        const launch = config || {};
+        if (!launch.type && !launch.request && !launch.name) {
+          const document = basicNextFile(vscode.window.activeTextEditor?.document);
+          if (!document) return undefined;
+          launch.type = "basicnext";
+          launch.name = "Run Basic Next";
+          launch.request = "launch";
+          launch.program = document.fileName;
+        }
+        if (!launch.runtimeExecutable) launch.runtimeExecutable = executablePath();
+        return launch;
+      },
+    }));
+    // `bni dap` is the adapter itself: the editor talks to it directly.
+    context.subscriptions.push(vscode.debug.registerDebugAdapterDescriptorFactory("basicnext", {
+      createDebugAdapterDescriptor(session) {
+        const { runtimeExecutable, cwd } = session.configuration;
+        return new vscode.DebugAdapterExecutable(
+          runtimeExecutable || executablePath(),
+          ["dap"],
+          cwd ? { cwd } : undefined,
+        );
+      },
+    }));
+  }
+}
+
 function activate(context) {
   keywordManualReady = installKeywordManual(context).then((saved) => {
     rememberKeywordManual(saved);
@@ -1144,23 +1175,7 @@ function activate(context) {
     vscode.commands.registerCommand("basicnext.selectCompiler", () => chooseFileSetting("compilerExecutable", "Basic Next compiler (bnc)")),
     vscode.commands.registerCommand("basicnext.addModulePath", addModulePath),
   );
-  if (vscode.debug && typeof vscode.debug.registerDebugConfigurationProvider === "function") {
-    context.subscriptions.push(vscode.debug.registerDebugConfigurationProvider("basicnext", {
-      resolveDebugConfiguration(_folder, config) {
-        const launch = config || {};
-        if (!launch.type && !launch.request && !launch.name) {
-          const document = basicNextFile(vscode.window.activeTextEditor?.document);
-          if (!document) return undefined;
-          launch.type = "basicnext";
-          launch.name = "Run Basic Next";
-          launch.request = "launch";
-          launch.program = document.fileName;
-        }
-        if (!launch.runtimeExecutable) launch.runtimeExecutable = executablePath();
-        return launch;
-      },
-    }));
-  }
+  registerDebugger(context);
 
   registerAutoUppercaseKeywords(context);
   registerFormatter(context);
@@ -1190,6 +1205,7 @@ function activate(context) {
 function deactivate() {}
 
 module.exports = {
+  registerDebugger,
   activate,
   deactivate,
   parseDiagnostics,

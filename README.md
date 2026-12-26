@@ -17,7 +17,7 @@ Language support for Basic Next **0.7.6** in Visual Studio Code. The extension h
 
 ## Known limitations
 
-* A debug session does not start from the editor yet: the adapter answers `initialize` only after `launch`, and the editor sends `launch` after that answer. **Basic Next: Run** is not affected.
+* Breakpoints need `bni` 0.7.7: an older `bni dap` starts the program at `launch` and never asks the editor for them.
 * `bni lsp` 0.7.6 does not read `basicnext.modulePath`: the Problems view reports `MODULE_NOT_FOUND` for a module found only there. Run, Check and Build and Run read it.
 
 ## Install
@@ -93,8 +93,8 @@ Contributed for `FUNCTION`, `WHILE`, `IF`, `FOR`, `REPEAT`, `CLASS`,
 * Format Document / format-on-save (when enabled) uppercases reserved words outside strings/comments and normalizes `END` block spacing.
 * Use **Basic Next: Run** from the Command Palette, the editor run menu, or `Cmd+F5` (`Ctrl+F5` on Windows/Linux) to run `bni run` (plus `runArgs`) in an integrated terminal.
 * Use **Basic Next: Build and Run** or `Cmd+Shift+F5` (`Ctrl+Shift+F5`) to compile with `bnc` to a temporary native artifact and execute it.
-* The Run and Debug view exposes **Run Basic Next** through `bni dap`. The adapter forwards DAP over bounded local stdio; it does not open a terminal or execute `bni run` for a debug session. Set `stopOnEntry` to pause before the first instruction; otherwise the program runs until a breakpoint.
-* Breakpoints, pause, continue, stack/scopes/variables, and stepping are debugger operations. Stepping follows interpreter IR instructions carrying Basic Next source spans: multiple instructions may map to one source line, and loops may revisit a line. The debugger is not a REPL and does not evaluate arbitrary expressions.
+* The Run and Debug view exposes **Run Basic Next** through `bni dap`. The editor runs `bni dap` itself, with no adapter of the extension in between; the program's `PRINT` and `INPUT` use the integrated terminal. Set `stopOnEntry` to pause before the first instruction; otherwise the program runs until a breakpoint.
+* Breakpoints, pause, continue, stack/scopes/variables, and stepping are debugger operations. Stepping follows interpreter IR instructions carrying Basic Next source spans: multiple instructions may map to one source line, and loops may revisit a line. The debugger evaluates a closed, read-only set of expressions.
 
 Block keywords use distinct TextMate scopes and default colors per block kind.
 `END` shares the **same** color as its block keyword (`END FUNCTION` with
