@@ -59,8 +59,11 @@ function matchNamed(grammar, name) {
 }
 
 const words = wordTerminals(library);
-for (const required of ["PARALLEL", "SYSTEM", "NAN", "INF", "IF", "PROTECTED", "OVERRIDE", "RELEASE", "EPRINT"]) {
+for (const required of ["NAN", "INF", "IF", "PROTECTED", "OVERRIDE", "RELEASE", "EPRINT"]) {
   assert.ok(words.has(required), `${required} must be a TextMate word terminal`);
+}
+for (const removed of ["PARALLEL", "SYSTEM"]) {
+  assert.ok(!words.has(removed), `${removed} must not be a reserved TextMate word terminal`);
 }
 const modules = matchNamed(library, "support.class.bn");
 for (const name of ["BNCompress", "BNCrypto", "BNData", "BNDispatch", "BNFfi", "BNGraphics", "BNJson", "BNLog", "BNMath", "BNPallet", "BNSqlite", "BNString", "BNWeb"]) {

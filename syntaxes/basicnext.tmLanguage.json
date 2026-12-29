@@ -237,10 +237,6 @@
                 {
                     "name": "variable.language.this.bn",
                     "match": "\\b(SELF|SUPER)\\b"
-                },
-                {
-                    "name": "keyword.other.reserved.bn",
-                    "match": "\\b(PARALLEL|SYSTEM)\\b"
                 }
             ]
         },
