@@ -10,7 +10,7 @@ const path = require("path");
 
 const extension = path.resolve(__dirname, "..");
 const packageJson = JSON.parse(fs.readFileSync(path.join(extension, "package.json"), "utf8"));
-assert.strictEqual(packageJson.version, "0.7.6");
+assert.strictEqual(packageJson.version, "0.7.8");
 assert.strictEqual(packageJson.contributes.grammars[0].path, "./syntaxes/basicnext.tmLanguage.json");
 assert.strictEqual(packageJson.contributes.debuggers[0].type, "basicnext");
 assert.deepStrictEqual(packageJson.contributes.debuggers[0].languages, ["basicnext"]);

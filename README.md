@@ -1,10 +1,16 @@
 # Basic Next for VS Code
 
-Language support for Basic Next **0.7.6** in Visual Studio Code. The extension has the version of the language it supports.
+Language support for Basic Next **0.7.8** in Visual Studio Code. The extension has the version of the language it supports.
 
 * Dual toolchain: `bni` (reference interpreter, checker, LSP, DAP) and `bnc` (native compiler).
 * Syntax highlighting for the reserved words of 0.7, including `EPRINT`, `RELEASE`, `WEAK`, `ASYNC`, `AWAIT`, `PROTECTED` and `OVERRIDE`.
 * Import snippets for the `HOST` capabilities and the `BN*` libraries.
+
+## Changes in 0.7.8
+
+* Updated the extension icon and configuration logo to the Basic Next 0.7 emblem.
+* Removed `SYSTEM` and `PARALLEL` from reserved-word highlighting and auto-uppercasing.
+* Added highlighting for numeric `_` separators, scientific floating-point literals (`1.5e-6`, `2E+3`), uppercase `0X`/`0B` prefixes, and `\n`, `\t`, `\r` string escapes.
 
 ## Changes in 0.7.6
 
@@ -26,7 +32,7 @@ Language support for Basic Next **0.7.6** in Visual Studio Code. The extension h
 git clone https://github.com/cquintella/basicnext-vscode.git
 cd basicnext-vscode
 npx @vscode/vsce package
-code --install-extension basicnext-0.7.6.vsix
+code --install-extension basicnext-0.7.8.vsix
 ```
 
 Restart VS Code completely after installing or updating the extension. The

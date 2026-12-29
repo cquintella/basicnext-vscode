@@ -1,10 +1,18 @@
 {
   "name": "basicnext",
   "displayName": "Basic Next",
-  "description": "Language support for Basic Next 0.7.6: bni/bnc toolchain, language server, BN* modules and HOST providers.",
-  "version": "0.7.6",
+  "description": "Language support for Basic Next 0.7.8: bni/bnc toolchain, language server, BN* modules and HOST providers.",
+  "version": "0.7.8",
   "publisher": "basicnext",
   "license": "MPL-2.0",
+  "keywords": [
+    "basic",
+    "basicnext",
+    "bn",
+    "compiler",
+    "lsp",
+    "dap"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/cquintella/basicnext-vscode.git"
