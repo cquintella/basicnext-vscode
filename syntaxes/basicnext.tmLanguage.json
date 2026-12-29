@@ -52,7 +52,7 @@
             "patterns": [
                 {
                     "name": "constant.character.escape.bn",
-                    "match": "\\\\[\"\\\\]"
+                    "match": "\\\\[\"\\\\ntr]"
                 }
             ]
         },
@@ -252,15 +252,15 @@
                 },
                 {
                     "name": "constant.numeric.hex.bn",
-                    "match": "\\b0x[0-9a-fA-F]+\\b"
+                    "match": "\\b0[xX][0-9a-fA-F](?:_?[0-9a-fA-F])*\\b"
                 },
                 {
                     "name": "constant.numeric.binary.bn",
-                    "match": "\\b0b[01]+\\b"
+                    "match": "\\b0[bB][01](?:_?[01])*\\b"
                 },
                 {
                     "name": "constant.numeric.decimal.bn",
-                    "match": "\\b\\d+(\\.\\d+)?\\b"
+                    "match": "\\b\\d(?:_?\\d)*(?:\\.\\d(?:_?\\d)*)?(?:[eE][+-]?\\d(?:_?\\d)*)?\\b"
                 }
             ]
         },

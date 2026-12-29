@@ -73,22 +73,34 @@ assert.ok(!words.has("-INF"));
 
 const decimal = matchNamed(library, "constant.numeric.decimal.bn");
 assert.ok(decimal.test("42"));
-assert.ok(decimal.test("3.14"));
-assert.ok(!decimal.test("1e3"));
+assert.ok(decimal.test("1_000_000"));
+assert.ok(decimal.test("3.14_15"));
+assert.ok(decimal.test("1e3"));
+assert.ok(decimal.test("1.5e-6"));
+assert.ok(decimal.test("2E+3"));
 assert.ok(!decimal.test("1."));
 assert.ok(!decimal.test(".5"));
+assert.ok(!decimal.test("1_"));
+assert.ok(!decimal.test("1__0"));
 
 const binary = matchNamed(library, "constant.numeric.binary.bn");
 assert.ok(binary.test("0b10"));
+assert.ok(binary.test("0B1010_0101"));
 assert.ok(!binary.test("0b2"));
+assert.ok(!binary.test("0b_1"));
 
 const hex = matchNamed(library, "constant.numeric.hex.bn");
 assert.ok(hex.test("0x0F"));
+assert.ok(hex.test("0XFF_FF"));
 assert.ok(!hex.test("0xGG"));
+assert.ok(!hex.test("0x_F"));
 
 const escape = matchNamed(library, "constant.character.escape.bn");
 assert.ok(escape.test("\\\""));
 assert.ok(escape.test("\\\\"));
+assert.ok(escape.test("\\n"));
+assert.ok(escape.test("\\t"));
+assert.ok(escape.test("\\r"));
 assert.ok(!escape.test("\\x"));
 
 const control = matchNamed(library, "keyword.control.conditional.bn");
